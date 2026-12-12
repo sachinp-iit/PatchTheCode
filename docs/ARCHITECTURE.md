@@ -142,6 +142,10 @@ prompts. Do not bypass this path.
 ## Where to build next (priority)
 
 Done:
+- Production detection (`detection/detector.py`): one severity-gated detector
+  (<code>PATCHTHECODE_DETECTION_MIN_SEVERITY</code>, warnings by default) turns
+  normalized exceptions and warnings into incidents, collapsing occurrences by
+  fingerprint before they enter the pipeline.
 - Test command wiring: `PATCHTHECODE_TEST_COMMAND` runs a local test command in
   the checkout as part of `ValidationRunner.validate`, recording a `test` check
   row that gates the fix (alongside static lint and CI).

@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     issues_connector: str = Field(default="", alias="PATCHTHECODE_ISSUES_CONNECTOR")
     issues_query: str = Field(default="is:unresolved", alias="PATCHTHECODE_ISSUES_QUERY")
     issues_action: str = Field(default="", alias="PATCHTHECODE_ISSUES_ACTION")
+    detection_min_severity: str = Field(default="warning", alias="PATCHTHECODE_DETECTION_MIN_SEVERITY")
 
     redact_fields: str = Field(
         default="Authorization,Cookie,password,secret,token,api_key",

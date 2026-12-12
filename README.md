@@ -334,7 +334,7 @@ PatchTheCode is being developed as an open-source AI Production Engineer.
 The initial focus is:
 
 - [x] MCP-first architecture
-- [ ] Production exception and warning detection
+- [x] Production exception and warning detection
 - [ ] Exception fingerprinting and deduplication
 - [ ] Evidence collection
 - [ ] Automatic repository discovery
@@ -483,6 +483,10 @@ The webhook accepts a full `Incident` payload or a minimal alert envelope
 `occurrences`, `first_seen`/`last_seen`); envelopes are normalized and
 fingerprinted through the same detection path as live occurrences, so
 duplicate alerts dedupe and repeat problems hit the learning loop.
+
+Detection keeps warnings and above by default. Set
+`PATCHTHECODE_DETECTION_MIN_SEVERITY` (`warning`, `error`, or `critical`) to
+tighten what the MCP issue feed turns into incidents.
 
 ---
 

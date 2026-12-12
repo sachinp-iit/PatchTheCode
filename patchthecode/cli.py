@@ -34,6 +34,7 @@ from patchthecode.agent.sources import CompositeFeed, FileInbox, IncidentFeed, Q
 from patchthecode.agent.watch import WatchLoop
 from patchthecode.agent.webhook import IncidentWebhook
 from patchthecode.config import Settings
+from patchthecode.detection.detector import IncidentDetector
 from patchthecode.domain import Severity
 from patchthecode.domain.models import Incident, IncidentSource, InvestigationReport
 from patchthecode.integrations.factory import adapter_for, hint_for
@@ -102,11 +103,13 @@ def _issues_feed(settings: Settings, connectors: dict) -> IncidentFeed | None:
         )
     if settings.issues_query:
         arguments.setdefault("query", settings.issues_query)
+    detector = IncidentDetector(settings.detection_min_severity)
     console.print(
         f"[cyan]Issues feed: {name} ({getattr(facade, 'system', '?')}"
-        f"/{action or default_action_for(facade)}) query={settings.issues_query!r}[/cyan]"
+        f"/{action or default_action_for(facade)}) query={settings.issues_query!r}"
+        f" min_severity={detector.min_severity.value}[/cyan]"
     )
-    return McpIssueFeed(facade, action=action, arguments=arguments)
+    return McpIssueFeed(facade, action=action, arguments=arguments, detector=detector)
 
 
 def _channel_approver(settings: Settings, connectors: dict):

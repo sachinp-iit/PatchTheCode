@@ -13,8 +13,8 @@ import logging
 from typing import Any
 
 from patchthecode.agent.sources import IncidentFeed
-from patchthecode.detection.fingerprint import fingerprint
-from patchthecode.detection.normalizer import NormalizedOccurrence, build_incident
+from patchthecode.detection.detector import IncidentDetector
+from patchthecode.detection.normalizer import NormalizedOccurrence
 from patchthecode.domain.models import Incident
 
 logger = logging.getLogger(__name__)
@@ -48,10 +48,12 @@ class McpIssueFeed(IncidentFeed):
         facade: Any,
         action: str | None = None,
         arguments: dict[str, Any] | None = None,
+        detector: IncidentDetector | None = None,
     ) -> None:
         self.facade = facade
         self.action = action or default_action_for(facade)
         self.arguments = dict(arguments or {})
+        self.detector = detector or IncidentDetector()
         self._handed_out: set[str] = set()
 
     async def fetch(self) -> list[Incident]:
@@ -62,24 +64,12 @@ class McpIssueFeed(IncidentFeed):
         self._handed_out.add(incident.id)
 
     def _incidents(self, occurrences: list[NormalizedOccurrence]) -> list[Incident]:
-        """Group occurrences by fingerprint; each fingerprint becomes an incident."""
-        grouped: dict[str, list[NormalizedOccurrence]] = {}
-        for occurrence in occurrences:
-            grouped.setdefault(fingerprint(occurrence).value, []).append(occurrence)
-        incidents: list[Incident] = []
-        for fingerprint_value, hits in grouped.items():
-            first = min(hit.timestamp for hit in hits)
-            last = max(hit.timestamp for hit in hits)
-            incident = build_incident(
-                occurrence=hits[0],
-                fingerprint_value=fingerprint_value,
-                occurrences=len(hits),
-                first_seen=first,
-                last_seen=last,
-            )
-            if incident.id in self._handed_out:
-                continue
-            incidents.append(incident)
+        """Detect, dedupe, and severity-gate occurrences into incidents."""
+        incidents = [
+            incident
+            for incident in self.detector.detect(occurrences)
+            if incident.id not in self._handed_out
+        ]
         if incidents:
             logger.info(
                 "mcp issue feed found %d new incident(s) via %s/%s",
