@@ -79,6 +79,47 @@ class Store:
         row = self._conn.execute("SELECT 1 FROM incidents WHERE fingerprint = ? LIMIT 1", (fingerprint,)).fetchone()
         return row is not None
 
+    def get_incident_by_fingerprint(self, fingerprint: str) -> Incident | None:
+        """The canonical incident for a fingerprint (most recently seen)."""
+        row = self._conn.execute(
+            "SELECT payload FROM incidents WHERE fingerprint = ?"
+            " ORDER BY last_seen DESC, id LIMIT 1",
+            (fingerprint,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Incident.model_validate_json(row[0])
+
+    def merge_fingerprint_occurrence(self, incident: Incident) -> Incident:
+        """Fold an occurrence into its existing incident, regardless of id.
+
+        Fingerprints are detector-wide, while ids include the source system.
+        The same bug reported by Sentry and Coralogix therefore has one
+        canonical incident rather than two parallel investigations.
+        """
+        canonical = self.get_incident_by_fingerprint(incident.fingerprint)
+        if canonical is None or canonical.id == incident.id:
+            return self.upsert_incident(incident)
+        merged = canonical.model_copy(
+            update={
+                "occurrences": canonical.occurrences + incident.occurrences,
+                "first_seen": min(canonical.first_seen, incident.first_seen),
+                "last_seen": max(canonical.last_seen, incident.last_seen),
+            }
+        )
+        self._conn.execute(
+            "UPDATE incidents SET payload = ?, first_seen = ?, last_seen = ?, occurrences = ? WHERE id = ?",
+            (
+                merged.model_dump_json(),
+                merged.first_seen.isoformat(),
+                merged.last_seen.isoformat(),
+                merged.occurrences,
+                merged.id,
+            ),
+        )
+        self._conn.commit()
+        return merged
+
     def upsert_incident(self, incident: Incident) -> Incident:
         existing = self._conn.execute(
             "SELECT payload, occurrences FROM incidents WHERE id = ?", (incident.id,)

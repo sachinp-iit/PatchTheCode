@@ -335,7 +335,7 @@ The initial focus is:
 
 - [x] MCP-first architecture
 - [x] Production exception and warning detection
-- [ ] Exception fingerprinting and deduplication
+- [x] Exception fingerprinting and deduplication
 - [ ] Evidence collection
 - [ ] Automatic repository discovery
 - [ ] Root-cause investigation

@@ -36,6 +36,31 @@ def _fix() -> FixProposal:
     )
 
 
+def test_store_merges_same_fingerprint_across_incident_ids(tmp_path):
+    store = Store(tmp_path / "s.db")
+    first = _incident(fingerprint="fp-shared").model_copy(
+        update={"id": "sentry:errors:1", "occurrences": 2}
+    )
+    second = _incident(fingerprint="fp-shared").model_copy(
+        update={
+            "id": "coralogix:logs:1",
+            "occurrences": 3,
+            "first_seen": first.first_seen.replace(year=first.first_seen.year - 1),
+            "last_seen": first.last_seen.replace(year=first.last_seen.year + 1),
+        }
+    )
+    store.upsert_incident(first)
+
+    merged = store.merge_fingerprint_occurrence(second)
+
+    assert merged.id == first.id
+    assert merged.occurrences == 5
+    assert merged.first_seen == second.first_seen
+    assert merged.last_seen == second.last_seen
+    assert store.get_incident(second.id) is None
+    assert store.get_incident_by_fingerprint("fp-shared") is not None
+
+
 def test_store_round_trips_pull_request(tmp_path):
     store = Store(tmp_path / "s.db")
     incident = _incident()

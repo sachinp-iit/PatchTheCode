@@ -36,6 +36,32 @@ def test_same_bug_same_fingerprint_regardless_of_dynamic_values():
     assert a.value == b.value
 
 
+def test_uuid_timestamp_and_ip_noise_do_not_change_fingerprint():
+    a = fingerprint(
+        _occurrence(
+            message="request 123e4567-e89b-12d3-a456-426614174000 from 10.0.0.7 at 2026-10-18T12:00:00Z"
+        )
+    )
+    b = fingerprint(
+        _occurrence(
+            message="request 223e4567-e89b-12d3-a456-426614174999 from 192.168.1.20 at 2026-10-19T14:30:00Z"
+        )
+    )
+    assert a.value == b.value
+    assert a.message == "request <uuid> from <ip> at <ts>"
+
+
+def test_python_traceback_frames_are_canonical():
+    traceback = """Traceback (most recent call last):
+  File "/app/svc/payments.py", line 42, in process
+    charge()
+  File "/app/svc/gateway.py", line 9, in charge
+    raise RuntimeError("boom")
+"""
+    frames = stack_frames(traceback)
+    assert frames == ["payments.py.process", "gateway.py.charge"]
+
+
 def test_different_exception_different_fingerprint():
     a = fingerprint(_occurrence())
     b = _occurrence(exception_type="java.lang.IllegalStateException")

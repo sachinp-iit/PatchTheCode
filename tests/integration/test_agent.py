@@ -480,6 +480,20 @@ async def test_agent_short_circuits_duplicates(agent):
     assert second.status == "duplicate"
 
 
+async def test_agent_dedupes_same_fingerprint_from_a_different_source(agent):
+    first = await agent.handle(_incident(incident_id="sentry:errors:1", fingerprint="fp-cross"))
+    assert first.status == "no_evidence"
+
+    repeated = _incident(incident_id="coralogix:logs:1", fingerprint="fp-cross")
+    repeated.occurrences = 4
+    second = await agent.handle(repeated)
+
+    assert second.status == "duplicate"
+    assert second.incident.id == "sentry:errors:1"
+    assert second.incident.occurrences == 5
+    assert agent.store.get_incident("coralogix:logs:1") is None
+
+
 async def test_agent_upserts_occurrence_counts(agent):
     one = _incident()
     agent.store.upsert_incident(one)

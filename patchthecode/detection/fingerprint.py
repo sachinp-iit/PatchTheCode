@@ -16,22 +16,37 @@ from patchthecode.domain.models import Fingerprint
 
 
 def _strip_noise(text: str) -> str:
-    """Remove dynamic tokens that vary between occurrences of one bug."""
-    text = re.sub(r"\b[0-9a-f]{8,}\b", "<id>", text)  # hex ids
-    text = re.sub(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "<uuid>", text)
-    text = re.sub(r"\b\d{4}-\d{2}-\d{2}[Tt]\S+\b", "<ts>", text)  # timestamps
+    """Remove dynamic tokens that vary between occurrences of one bug.
+
+    Order matters: structured identifiers (UUIDs, timestamps, IP addresses)
+    are replaced before the generic hex/number rules so one value always maps
+    to the same placeholder regardless of its surrounding punctuation.
+    """
+    text = re.sub(
+        r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
+        "<uuid>",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r"\b\d{4}-\d{2}-\d{2}[Tt][0-9:.+-]+Z?\b", "<ts>", text)  # timestamps
+    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "<ip>", text)  # IPv4 addresses
+    text = re.sub(r"\b[0-9a-f]{8,}\b", "<id>", text, flags=re.IGNORECASE)  # hex ids
     text = re.sub(r"\d+", "<n>", text)  # numbers
     text = re.sub(r"\s+", " ", text).strip().lower()
     return text
 
 
 def stack_frames(stack_trace: str | None, max_frames: int = 12) -> list[str]:
-    """Extract canonical class.method names, dropping line numbers."""
+    """Extract canonical frame names, dropping line numbers and file paths."""
     if not stack_trace:
         return []
     frames: list[str] = []
     for line in stack_trace.splitlines():
         stripped = line.strip()
+        python_frame = re.search(r'File "[^"]*[/\\]([^"\\]+)", line \d+, in (\w+)', line)
+        if python_frame:
+            frames.append(f"{python_frame.group(1)}.{python_frame.group(2)}")
+            continue
         call = re.search(r"\b([A-Za-z_][\w]*)\.([A-Za-z_][\w]*)\s*\(", line)
         if call:
             frames.append(f"{call.group(1)}.{call.group(2)}")

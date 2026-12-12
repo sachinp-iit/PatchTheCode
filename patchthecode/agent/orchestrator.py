@@ -87,6 +87,10 @@ class Agent:
     async def handle(self, incident) -> InvestigationReport:
         """Run the full pipeline for a new incident, or short-circuit duplicates."""
         if self.store.has_fingerprint(incident.fingerprint):
+            # Fold the occurrence into the canonical incident even when the
+            # source-specific id differs, so one bug never forks into two
+            # investigations. Counts and time windows stay accurate.
+            incident = self.store.merge_fingerprint_occurrence(incident)
             known = self.store.known_fix(incident.fingerprint)
             if known is not None:
                 fix, pr = known
@@ -102,13 +106,18 @@ class Agent:
                     fix=fix,
                     pull_request=pr,
                 )
-            stored = self.store.get_incident(incident.id)
-            if stored is not None:
-                incident = self.store.upsert_incident(incident)
+            if not self.store.has_rejections(incident.fingerprint):
                 logger.info("skipping duplicate incident %s (fingerprint %s)", incident.id, incident.fingerprint)
                 return InvestigationReport(incident=incident, status="duplicate")
-
-        incident = self.store.upsert_incident(incident)
+            # A reviewer rejected the last attempt: re-investigate the merged
+            # canonical incident so the rejection feeds the next fix prompt.
+            logger.info(
+                "re-investigating %s after a rejected fix (fingerprint %s)",
+                incident.id,
+                incident.fingerprint,
+            )
+        else:
+            incident = self.store.upsert_incident(incident)
         report = InvestigationReport(incident=incident)
 
         try:

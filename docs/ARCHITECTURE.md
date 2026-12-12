@@ -146,6 +146,12 @@ Done:
   (<code>PATCHTHECODE_DETECTION_MIN_SEVERITY</code>, warnings by default) turns
   normalized exceptions and warnings into incidents, collapsing occurrences by
   fingerprint before they enter the pipeline.
+- Cross-source fingerprint dedupe (`detection/fingerprint.py`,
+  `store.merge_fingerprint_occurrence`): UUID/timestamp/IP noise is stripped
+  before hashing, Python and JVM frames are canonicalized, and the same
+  fingerprint reported under different source-specific incident ids folds into
+  one canonical incident. Rejected fingerprints still re-investigate so the
+  rejection can steer the next fix.
 - Test command wiring: `PATCHTHECODE_TEST_COMMAND` runs a local test command in
   the checkout as part of `ValidationRunner.validate`, recording a `test` check
   row that gates the fix (alongside static lint and CI).
