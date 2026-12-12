@@ -338,7 +338,7 @@ The initial focus is:
 - [x] Exception fingerprinting and deduplication
 - [x] Evidence collection
 - [x] Automatic repository discovery
-- [ ] Root-cause investigation
+- [x] Root-cause investigation
 - [ ] AI-assisted code changes
 - [ ] Automated validation
 - [ ] Pull-request generation
@@ -498,6 +498,8 @@ Set these to steer codegen/validation for your repo and org conventions:
 - `PATCHTHECODE_TYPECHECK_COMMAND` - e.g. `mypy {file}`
 - `PATCHTHECODE_TEST_COMMAND` - e.g. `pytest -q`
 - `PATCHTHECODE_CONVENTIONS` - free-form notes injected into the fix prompt
+- `PATCHTHECODE_MIN_ROOT_CAUSE_CONFIDENCE` - minimum confidence (0-1, default
+  0.5) before a root cause is allowed to drive a fix
 
 These override the built-in per-language defaults in `StaticValidator` and bias the fix generator toward your gates.
 

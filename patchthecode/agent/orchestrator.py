@@ -53,7 +53,12 @@ class Agent:
             static_validator = StaticValidator.from_settings(settings)
         self.evidence_collector = EvidenceCollector(planner=InvestigationPlanner(gateway=gateway))
         self.repository_discovery = RepositoryDiscovery()
-        self.analyzer = RootCauseAnalyzer(gateway=gateway)
+        self.min_root_cause_confidence = (
+            settings.min_root_cause_confidence if settings is not None else 0.5
+        )
+        self.analyzer = RootCauseAnalyzer(
+            gateway=gateway, min_confidence=self.min_root_cause_confidence
+        )
         self.fixer = FixGenerator(gateway=gateway, conventions=settings.conventions if settings else None)
         self.validation = ValidationRunner(
             static=static_validator,
@@ -176,7 +181,12 @@ class Agent:
     async def _propose_fix(self, report: InvestigationReport) -> None:
         """Generate a candidate fix when the root cause resolves to a file."""
         root_cause = report.root_cause
-        if root_cause is None or not root_cause.location.file_path:
+        if root_cause is None:
+            return
+        if root_cause.confidence < self.min_root_cause_confidence:
+            report.status = "low_confidence"
+            return
+        if not root_cause.location.file_path:
             return
         snippet: str | None = None
         if self.github is not None:

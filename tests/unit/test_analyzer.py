@@ -98,6 +98,47 @@ async def test_invalid_payload_falls_back_to_insufficient():
     assert cause.hypothesis == INSUFFICIENT_HYPOTHESIS
 
 
+async def test_non_empty_non_string_hypothesis_is_rejected():
+    analyzer = RootCauseAnalyzer(gateway=_FakeGateway(data={"hypothesis": {"text": "x"}}))
+    cause = await analyzer.analyze(_incident(), _evidence())
+    assert cause.hypothesis == INSUFFICIENT_HYPOTHESIS
+
+
+async def test_confidence_gate_blocks_low_confidence_root_causes():
+    data = {
+        "hypothesis": "maybe a null pointer?",
+        "confidence": 0.3,
+        "repository": "payments",
+        "file_path": "src/pay.py",
+        "explanation": "weak signal",
+    }
+    analyzer = RootCauseAnalyzer(gateway=_FakeGateway(data=data), min_confidence=0.6)
+    cause = await analyzer.analyze(_incident(), _evidence())
+    assert cause.hypothesis == INSUFFICIENT_HYPOTHESIS
+    assert "below the required 60%" in cause.explanation
+    assert cause.location.repository == "unknown"
+
+
+async def test_confidence_gate_allows_confident_root_causes():
+    data = {"hypothesis": "null provider", "confidence": 0.8, "explanation": "clear"}
+    analyzer = RootCauseAnalyzer(gateway=_FakeGateway(data=data), min_confidence=0.6)
+    cause = await analyzer.analyze(_incident(), _evidence())
+    assert cause.hypothesis == "null provider"
+    assert cause.confidence == 0.8
+
+
+async def test_evidence_refs_filter_non_strings():
+    data = {
+        "hypothesis": "h",
+        "confidence": 0.9,
+        "explanation": "e",
+        "evidence_refs": ["query_logs", 4, {"bad": True}],
+    }
+    analyzer = RootCauseAnalyzer(gateway=_FakeGateway(data=data))
+    cause = await analyzer.analyze(_incident(), _evidence())
+    assert cause.evidence_refs == ["query_logs"]
+
+
 class _RecordingGateway(_FakeGateway):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)

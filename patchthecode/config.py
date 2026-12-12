@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=120, alias="PATCHTHECODE_LLM_TIMEOUT_SECONDS")
 
     auto_pr: bool = Field(default=False, alias="PATCHTHECODE_AUTO_PR")
+    min_root_cause_confidence: float = Field(
+        default=0.5, ge=0.0, le=1.0, alias="PATCHTHECODE_MIN_ROOT_CAUSE_CONFIDENCE"
+    )
 
     approval_channel: str = Field(default="", alias="PATCHTHECODE_APPROVAL_CHANNEL")
     approval_timeout_seconds: int = Field(default=300, alias="PATCHTHECODE_APPROVAL_TIMEOUT_SECONDS")

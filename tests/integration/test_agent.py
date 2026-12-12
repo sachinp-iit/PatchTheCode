@@ -533,6 +533,46 @@ async def test_agent_discovers_repository_and_feeds_the_analyzer_prompt(tmp_path
     assert "acme/payments-api" in _DiscoveryGateway.analysis_prompt
 
 
+class _LowConfidenceGateway(_ScriptedGateway):
+    async def complete_json(self, task: str, messages: list[dict[str, str]]) -> dict:
+        user = messages[-1]["content"] if messages else ""
+        if "Determine the root cause" in user:
+            return {
+                "hypothesis": "possible null provider",
+                "confidence": 0.2,
+                "repository": "payments",
+                "file_path": "src/svc.py",
+                "function": "process",
+                "explanation": "weak signal",
+            }
+        return await super().complete_json(task, messages)
+
+
+async def test_agent_does_not_fix_low_confidence_root_causes(tmp_path):
+    connectors = {
+        "coralogix_mcp": _FakeMCP("coralogix_mcp", "observability", ["query_logs"]),
+        "github_mcp": _FakeMCP(
+            "github_mcp",
+            "git",
+            ["get_file_contents", "create_branch", "create_commit", "create_pull_request"],
+        ),
+    }
+    store = Store(tmp_path / "test.db")
+    agent = Agent(
+        gateway=_LowConfidenceGateway(),
+        store=store,
+        notifiers=[],
+        connectors=connectors,
+        auto_pr=True,
+    )
+
+    report = await agent.handle(_incident(incident_id="weak:1", fingerprint="fp-weak"))
+
+    assert report.status == "low_confidence"
+    assert report.fix is None
+    assert report.pull_request is None
+
+
 async def test_agent_short_circuits_duplicates(agent):
     first = await agent.handle(_incident())
     assert first.status == "no_evidence"

@@ -182,7 +182,11 @@ Done:
   Sentry + GitLab, App Insights + Bitbucket, and custom connector names all get
   logs, deployments, and repository-search evidence instead of only the
   documented Coralogix + GitHub pair.
-- Root-cause + fix flow (`analyzer.py`, `remediation/fixer.py`).
+- Root-cause + fix flow (`analyzer.py`, `remediation/fixer.py`): root-cause
+  results are schema-checked, evidence refs are sanitized, and a configurable
+  confidence gate (`PATCHTHECODE_MIN_ROOT_CAUSE_CONFIDENCE`, default 0.5)
+  stops weak hypotheses before code changes; those reports end as
+  `low_confidence`.
 - Git write path (`remediation/patch.py` + `open_pull_request`) behind the
   approval gate (`security/approver.py`; opt in via `PATCHTHECODE_AUTO_PR`).
 - Pluggable adapters: Sentry, Application Insights, and GitLab clients plus

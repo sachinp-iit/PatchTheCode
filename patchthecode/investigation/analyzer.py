@@ -25,8 +25,9 @@ INSUFFICIENT_HYPOTHESIS = "Insufficient evidence to form a root cause"
 class RootCauseAnalyzer:
     """Form a root-cause hypothesis for an incident from its evidence."""
 
-    def __init__(self, gateway: LLMGateway) -> None:
+    def __init__(self, gateway: LLMGateway, min_confidence: float = 0.0) -> None:
         self.gateway = gateway
+        self.min_confidence = max(0.0, min(1.0, min_confidence))
 
     async def analyze(
         self,
@@ -52,10 +53,25 @@ class RootCauseAnalyzer:
             logger.warning("root-cause analysis failed for %s; returning insufficient-evidence result", incident.id, exc_info=True)
             return self.insufficient(incident, reason="The reasoning model was unavailable.")
         try:
-            return self._parse(data)
+            cause = self._parse(data)
         except (ValueError, TypeError, ValidationError):  # noqa: PERF203
             logger.warning("root-cause analysis returned an invalid shape for %s", incident.id, exc_info=True)
             return self.insufficient(incident, reason="The model returned an invalid root cause.")
+        if cause.confidence < self.min_confidence:
+            logger.info(
+                "root cause for %s has %.0f%% confidence, below the %.0f%% gate",
+                incident.id,
+                cause.confidence * 100,
+                self.min_confidence * 100,
+            )
+            return self.insufficient(
+                incident,
+                reason=(
+                    f"Root-cause confidence {cause.confidence:.0%} is below the "
+                    f"required {self.min_confidence:.0%}."
+                ),
+            )
+        return cause
 
     def insufficient(self, incident: Incident, reason: str) -> RootCause:
         return RootCause(
@@ -68,18 +84,29 @@ class RootCauseAnalyzer:
     def _parse(self, data: dict[str, Any]) -> RootCause:
         confidence = float(data.get("confidence") or 0.0)
         confidence = max(0.0, min(1.0, confidence))
-        repository = str(data.get("repository") or "unknown")
+        hypothesis = data.get("hypothesis")
+        if not isinstance(hypothesis, str) or not hypothesis.strip():
+            raise ValueError("root cause needs a non-empty hypothesis")
+        repository = _text(data.get("repository")) or "unknown"
         location = CodeLocation(
             repository=repository,
-            branch=data.get("branch"),
-            commit=data.get("commit"),
-            file_path=data.get("file_path"),
-            function=data.get("function"),
+            branch=_text(data.get("branch")),
+            commit=_text(data.get("commit")),
+            file_path=_text(data.get("file_path")),
+            function=_text(data.get("function")),
         )
+        refs = data.get("evidence_refs")
+        evidence_refs = [ref for ref in refs if isinstance(ref, str)] if isinstance(refs, list) else []
         return RootCause(
             location=location,
-            explanation=str(data.get("explanation") or ""),
-            hypothesis=str(data.get("hypothesis") or INSUFFICIENT_HYPOTHESIS),
+            explanation=_text(data.get("explanation")) or "",
+            hypothesis=hypothesis.strip(),
             confidence=confidence,
-            evidence_refs=list(data.get("evidence_refs") or []),
+            evidence_refs=evidence_refs,
         )
+
+
+def _text(value: Any) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
