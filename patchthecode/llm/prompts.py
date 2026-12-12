@@ -62,12 +62,14 @@ def root_cause_prompt(
     evidence: list[dict[str, Any]],
     service_hint: str | None,
     history: dict[str, Any] | None = None,
+    repository_hint: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
     """Form a root-cause hypothesis candidate for a fix.
 
     When the fingerprint has a debugging playbook, its known history is
     surfaced first so a recurring incident sharpens (rather than re-derives)
-    the prior hypothesis.
+    the prior hypothesis. Automatic repository discovery supplies the
+    repository/branch/commit the model should reason against.
     """
     user = (
         f"Determine the root cause for this incident.\n\n"
@@ -75,6 +77,12 @@ def root_cause_prompt(
         f"EVIDENCE:\n{evidence}\n\n"
         f"SERVICE HINT: {service_hint or 'unknown'}\n\n"
     )
+    if repository_hint:
+        user += (
+            "REPOSITORY DISCOVERY HINT (prefer this repository identity unless "
+            "the evidence clearly contradicts it):\n"
+            f"{repository_hint}\n\n"
+        )
     if history:
         lines = []
         if history.get("recurrences", 0) > 1:

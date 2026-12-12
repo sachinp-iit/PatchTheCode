@@ -33,6 +33,7 @@ class RootCauseAnalyzer:
         incident: Incident,
         evidence: list[Evidence],
         history: dict | None = None,
+        repository_hint: CodeLocation | None = None,
     ) -> RootCause:
         if not evidence:
             logger.info("no evidence for %s; returning insufficient-evidence result", incident.id)
@@ -43,6 +44,7 @@ class RootCauseAnalyzer:
             [e.model_dump(mode="json") for e in evidence],
             service,
             history=history,
+            repository_hint=repository_hint.model_dump(mode="json") if repository_hint else None,
         )
         try:
             data = await self.gateway.complete_json("investigation", messages)

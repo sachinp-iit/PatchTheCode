@@ -66,10 +66,18 @@ class _ScriptedGateway:
 
 
 class _FakeMCP:
-    def __init__(self, name: str, kind: str, tools: list[str], pull_state: dict | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        kind: str,
+        tools: list[str],
+        pull_state: dict | None = None,
+        repositories: list[dict] | None = None,
+    ) -> None:
         self.connection = MCPConnection(name=name, kind=kind, transport="stdio", command="npx")
         self.tools = tools
         self.pull_state = pull_state
+        self.repositories = repositories or []
         self.calls: list[tuple[str, dict]] = []
 
     async def list_tools(self) -> list[dict]:
@@ -77,6 +85,8 @@ class _FakeMCP:
 
     async def call_tool(self, name: str, arguments: dict | None = None) -> dict:
         self.calls.append((name, arguments or {}))
+        if name in {"search_repositories", "search_repository"}:
+            return {"content": "", "structured": {"repositories": self.repositories}}
         if name == "query_logs":
             return {
                 "content": "NPE log entry",
@@ -471,6 +481,56 @@ async def test_agent_merged_fix_biases_later_evidence_plans(tmp_path):
     plan = _RecordingScriptedGateway.plan_prompt
     assert "PREVIOUSLY SUCCESSFUL EVIDENCE" in plan
     assert "coralogix_mcp/query_logs" in plan
+
+
+class _DiscoveryGateway(_ScriptedGateway):
+    """Analyzer that omits the repository, forcing discovery to fill it."""
+
+    analysis_prompt = ""
+
+    async def complete_json(self, task: str, messages: list[dict[str, str]]) -> dict:
+        user = messages[-1]["content"] if messages else ""
+        if "Determine the root cause" in user:
+            _DiscoveryGateway.analysis_prompt = user
+            return {
+                "hypothesis": "unchecked null provider",
+                "confidence": 0.9,
+                "repository": "unknown",
+                "file_path": "src/svc.py",
+                "function": "process",
+                "explanation": "log spike after deploy",
+                "evidence_refs": ["query_logs"],
+            }
+        return await super().complete_json(task, messages)
+
+
+async def test_agent_discovers_repository_and_feeds_the_analyzer_prompt(tmp_path):
+    github = _FakeMCP(
+        "github_mcp",
+        "git",
+        ["get_file_contents", "create_branch", "create_commit", "create_pull_request"],
+        repositories=[{"full_name": "acme/payments-api"}],
+    )
+    connectors = {
+        "coralogix_mcp": _FakeMCP("coralogix_mcp", "observability", ["query_logs"]),
+        "github_mcp": github,
+    }
+    store = Store(tmp_path / "test.db")
+    agent = Agent(
+        gateway=_DiscoveryGateway(),
+        store=store,
+        notifiers=[],
+        connectors=connectors,
+    )
+    incident = _incident(incident_id="discover:1", fingerprint="fp-discover")
+    incident.raw = {"service": "payments-api"}
+
+    report = await agent.handle(incident)
+
+    assert report.root_cause is not None
+    assert report.root_cause.location.repository == "acme/payments-api"
+    assert "REPOSITORY DISCOVERY HINT" in _DiscoveryGateway.analysis_prompt
+    assert "acme/payments-api" in _DiscoveryGateway.analysis_prompt
 
 
 async def test_agent_short_circuits_duplicates(agent):

@@ -337,7 +337,7 @@ The initial focus is:
 - [x] Production exception and warning detection
 - [x] Exception fingerprinting and deduplication
 - [x] Evidence collection
-- [ ] Automatic repository discovery
+- [x] Automatic repository discovery
 - [ ] Root-cause investigation
 - [ ] AI-assisted code changes
 - [ ] Automated validation

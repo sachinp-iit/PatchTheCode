@@ -11,7 +11,7 @@ import logging
 from typing import cast
 
 from patchthecode.config import MCPConnection, Settings
-from patchthecode.domain.models import InvestigationReport, PullRequestData
+from patchthecode.domain.models import CodeLocation, InvestigationReport, PullRequestData, RootCause
 from patchthecode.integrations.factory import adapter_for
 from patchthecode.integrations.github import GitHubClient
 from patchthecode.investigation.analyzer import RootCauseAnalyzer
@@ -20,6 +20,7 @@ from patchthecode.investigation.planner import InvestigationPlanner
 from patchthecode.llm.gateway import LLMGateway
 from patchthecode.notifications.notifier import Notifier
 from patchthecode.remediation.fixer import FixGenerator
+from patchthecode.repository.discovery import RepositoryDiscovery
 from patchthecode.security.approver import Approver, AutoApprover, LoggingApprover
 from patchthecode.storage.store import Store
 from patchthecode.validation.checkout import CheckoutBuilder
@@ -51,6 +52,7 @@ class Agent:
         if static_validator is None and settings is not None:
             static_validator = StaticValidator.from_settings(settings)
         self.evidence_collector = EvidenceCollector(planner=InvestigationPlanner(gateway=gateway))
+        self.repository_discovery = RepositoryDiscovery()
         self.analyzer = RootCauseAnalyzer(gateway=gateway)
         self.fixer = FixGenerator(gateway=gateway, conventions=settings.conventions if settings else None)
         self.validation = ValidationRunner(
@@ -130,9 +132,14 @@ class Agent:
             logger.exception("evidence collection failed for %s", incident.id)
 
         if report.evidence:
+            discovered = await self._discover_repository(incident, report.evidence)
             report.root_cause = await self.analyzer.analyze(
-                incident, report.evidence, history=self.store.playbook(incident.fingerprint)
+                incident,
+                report.evidence,
+                history=self.store.playbook(incident.fingerprint),
+                repository_hint=discovered,
             )
+            report.root_cause = _overlay_location(report.root_cause, discovered)
             await self._propose_fix(report)
         else:
             report.status = "no_evidence"
@@ -141,6 +148,23 @@ class Agent:
         for notifier in self.notifiers:
             await notifier.send(report)
         return report
+
+    async def _discover_repository(self, incident, evidence) -> CodeLocation | None:
+        """Find the repository/branch/commit the incident belongs to."""
+        if self.github is None:
+            return None
+        try:
+            location = await self.repository_discovery.resolve(incident, self.github, evidence)
+        except Exception:  # noqa: BLE001 - discovery is best-effort; analysis can still proceed
+            logger.warning("repository discovery failed for %s", incident.id, exc_info=True)
+            return None
+        if location is not None:
+            logger.info(
+                "discovered repository %s for incident %s",
+                location.repository,
+                incident.id,
+            )
+        return location
 
     def _learned_strategies(self, fingerprint: str) -> list[dict]:
         """Evidence that led to merged fixes, scoped to the fingerprint if known."""
@@ -279,3 +303,24 @@ class Agent:
             diff=fix.diff,
             files=fix.related_files,
         )
+
+
+def _overlay_location(root_cause: RootCause, discovered: CodeLocation | None) -> RootCause:
+    """Fill missing repository coordinates from automatic discovery.
+
+    The analyzer is authoritative for file/function when it found them; the
+    discovered repository/branch/commit fill any gap (including the
+    insufficient-evidence case, where the analyzer returns ``unknown``).
+    """
+    if discovered is None:
+        return root_cause
+    location = root_cause.location
+    updates: dict[str, str | None] = {}
+    if not location.repository or location.repository.strip().lower() == "unknown":
+        updates["repository"] = discovered.repository
+    for field in ("branch", "commit", "file_path", "function"):
+        if getattr(location, field) is None and getattr(discovered, field) is not None:
+            updates[field] = getattr(discovered, field)
+    if not updates:
+        return root_cause
+    return root_cause.model_copy(update={"location": location.model_copy(update=updates)})

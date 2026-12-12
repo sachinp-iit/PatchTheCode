@@ -76,7 +76,9 @@ Steps wired so far:
 1. **detection** → `Incident` model (normalized payload)
 2. **dedup** via fingerprint in the SQLite `Store`
 3. **evidence** via the evidence plan against configured connectors
-4. **repo discovery** (stub: returns service name as repository)
+4. **repo discovery** (`repository/discovery.py`): searches the git connector,
+   scores candidates against the affected service, and recovers the deployment
+   branch/commit from evidence
 5. **root cause / fix / validation / PR** → placeholders with TODOs
 
 ## Model-agnostic LLM layer
@@ -146,6 +148,11 @@ Done:
   (<code>PATCHTHECODE_DETECTION_MIN_SEVERITY</code>, warnings by default) turns
   normalized exceptions and warnings into incidents, collapsing occurrences by
   fingerprint before they enter the pipeline.
+- Automatic repository discovery (`repository/discovery.py`): service names
+  from the incident/evidence are searched through the git connector, vendor
+  result shapes are scored (exact/owner/name/token match, archived demoted),
+  deployment branch/commit refs are recovered, and the discovery hint is fed
+  to the root-cause analyzer before the file/function hypothesis is formed.
 - Cross-source fingerprint dedupe (`detection/fingerprint.py`,
   `store.merge_fingerprint_occurrence`): UUID/timestamp/IP noise is stripped
   before hashing, Python and JVM frames are canonicalized, and the same
