@@ -182,6 +182,10 @@ Done:
   Sentry + GitLab, App Insights + Bitbucket, and custom connector names all get
   logs, deployments, and repository-search evidence instead of only the
   documented Coralogix + GitHub pair.
+- Fix safety (`remediation/fixer.py`, `remediation/patch.py`): generated diffs
+  are rejected when empty or when they do not name a target file, and the
+  files a diff touches are derived from its headers, so the commit/PR layer
+  can never open a no-op change.
 - Root-cause + fix flow (`analyzer.py`, `remediation/fixer.py`): root-cause
   results are schema-checked, evidence refs are sanitized, and a configurable
   confidence gate (`PATCHTHECODE_MIN_ROOT_CAUSE_CONFIDENCE`, default 0.5)

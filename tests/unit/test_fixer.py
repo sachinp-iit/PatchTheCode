@@ -1,5 +1,11 @@
 from patchthecode.domain.models import CodeLocation, RootCause
-from patchthecode.remediation.fixer import MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE, FixGenerator
+from patchthecode.remediation.fixer import (
+    EMPTY_DIFF,
+    MODEL_UNAVAILABLE,
+    SOURCE_UNAVAILABLE,
+    UNLOCATED_DIFF,
+    FixGenerator,
+)
 
 
 class _FakeGateway:
@@ -56,6 +62,38 @@ async def test_propose_parses_llm_diff():
     assert fix.related_files == ["src/PaymentService.java"]
     assert fix.root_cause == _root_cause()
     assert fix.location == _location()
+
+
+async def test_propose_derives_related_files_from_the_diff():
+    gateway = _FakeGateway(
+        data={
+            "diff": (
+                "--- a/src/PaymentService.java\n+++ b/src/PaymentService.java\n"
+                "@@ -1 +1 @@\n-a\n+b\n"
+                "--- a/src/RefundService.java\n+++ b/src/RefundService.java\n"
+                "@@ -1 +1 @@\n-c\n+d\n"
+            ),
+            "summary": "guard both paths",
+        }
+    )
+    fix = await FixGenerator(gateway).propose(_location(), _snippet(), _root_cause())
+    assert fix.related_files == ["src/PaymentService.java", "src/RefundService.java"]
+
+
+async def test_propose_rejects_empty_diff():
+    fix = await FixGenerator(_FakeGateway(data={"diff": "   ", "summary": "nothing"})).propose(
+        _location(), _snippet(), _root_cause()
+    )
+    assert fix.diff == ""
+    assert fix.summary == EMPTY_DIFF
+
+
+async def test_propose_rejects_diff_without_file_headers():
+    fix = await FixGenerator(
+        _FakeGateway(data={"diff": "@@ -1 +1 @@\n-a\n+b\n", "files": ["src/x.py"]})
+    ).propose(_location(), _snippet(), _root_cause())
+    assert fix.diff == ""
+    assert fix.summary == UNLOCATED_DIFF
 
 
 async def test_propose_placeholder_when_model_unavailable():

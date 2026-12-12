@@ -93,6 +93,29 @@ def _consume(
         out.append(actual)
 
 
+def diff_paths(diff: str) -> list[str]:
+    """The unique file paths a unified diff adds/modifies, in first-seen order.
+
+    Handles ``a/``/``b/`` prefixes, absolute paths, and ``/dev/null`` deletion
+    markers. The result is what the fix and PR layers should commit.
+    """
+    paths: list[str] = []
+    for line in diff.splitlines():
+        if not line.startswith(("--- ", "+++ ")):
+            continue
+        raw = line[4:].strip()
+        if not raw or raw == "/dev/null":
+            continue
+        if "\t" in raw:
+            raw = raw.split("\t", 1)[0]
+        path = raw.lstrip("/")
+        if path.startswith(("a/", "b/")):
+            path = path[2:]
+        if path and path not in paths:
+            paths.append(path)
+    return paths
+
+
 def diff_for_file(diff: str, path: str) -> str:
     """Extract the portion of `diff` targeting `path`.
 

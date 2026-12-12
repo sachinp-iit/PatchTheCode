@@ -1,6 +1,6 @@
 import pytest
 
-from patchthecode.remediation.patch import PatchError, apply_unified_diff, diff_for_file
+from patchthecode.remediation.patch import PatchError, apply_unified_diff, diff_for_file, diff_paths
 
 
 def test_apply_simple_removal():
@@ -53,6 +53,20 @@ def test_apply_trailing_context_preserved():
         "--- a/src/x.py\n+++ b/src/x.py\n@@ -2,3 +2,3 @@\n before\n-changed\n+CHANGED\n after\n"
     )
     assert apply_unified_diff(original, diff) == "top\nbefore\nCHANGED\nafter\nbottom"
+
+
+def test_diff_paths_lists_unique_files_in_order():
+    diff = (
+        "--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-a\n+b\n"
+        "--- a/src/b.py\n+++ b/src/b.py\n@@ -1 +1 @@\n-x\n+y\n"
+        "\n--- /dev/null\n+++ b/src/new.py\n@@ -0,0 +1 @@\n+hello\n"
+        "\n--- a/src/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n"
+    )
+    assert diff_paths(diff) == ["src/a.py", "src/b.py", "src/new.py", "src/gone.py"]
+
+
+def test_diff_paths_empty_for_headerless_diff():
+    assert diff_paths("@@ -1 +1 @@\n-a\n+b\n") == []
 
 
 def test_diff_for_file_extracts_exact_target():

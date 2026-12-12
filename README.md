@@ -339,7 +339,7 @@ The initial focus is:
 - [x] Evidence collection
 - [x] Automatic repository discovery
 - [x] Root-cause investigation
-- [ ] AI-assisted code changes
+- [x] AI-assisted code changes
 - [ ] Automated validation
 - [ ] Pull-request generation
 - [x] Developer notifications
