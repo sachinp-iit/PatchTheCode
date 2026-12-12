@@ -7,10 +7,16 @@ from patchthecode.integrations.sentry import SentryNormalizer
 
 
 def test_coralogix_normalizer_scales_severity():
-    normal = CoralogixNormalizer().normalize({"severity": 5, "text": "boom", "applicationName": "pay"})
-    assert normal.system == "coralogix"
-    assert normal.severity == Severity.CRITICAL
-    assert normal.service == "pay"
+    critical = CoralogixNormalizer().normalize(
+        {"severity": 6, "text": "boom", "applicationName": "pay"}
+    )
+    assert critical.system == "coralogix"
+    assert critical.severity == Severity.CRITICAL
+    assert critical.service == "pay"
+
+    # Coralogix's numeric enum: 4 warning, 5 error, 6 critical.
+    assert CoralogixNormalizer().normalize({"severity": 5}).severity == Severity.ERROR
+    assert CoralogixNormalizer().normalize({"severity": 4}).severity == Severity.WARNING
 
 
 def test_sentry_normalizer_maps_event():
@@ -29,7 +35,7 @@ def test_sentry_normalizer_maps_event():
     assert normal.exception_type == "AttributeError"
     assert normal.service == "payments"
     assert normal.stack_trace == "None has no attr"
-    assert normal.timestamp == datetime.fromisoformat("2026-09-20T10:00:00Z")
+    assert normal.timestamp == datetime(2026, 9, 20, 10, 0, 0)
 
 
 def test_sentry_normalizer_defaults_when_fields_missing():

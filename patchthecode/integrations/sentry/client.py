@@ -8,41 +8,66 @@ the server's advertised tools (``integrations.names``) with the official
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from patchthecode.detection.normalizer import NormalizedOccurrence, OccurrenceNormalizer
-from patchthecode.domain import Severity
 from patchthecode.integrations.errors import UnknownActionError
 from patchthecode.integrations.names import align_tools
+from patchthecode.integrations.payloads import (
+    as_text,
+    first_text,
+    first_value,
+    key_values,
+    parse_severity,
+    parse_timestamp,
+)
 from patchthecode.mcp.client import MCPClient
 
 
 class SentryNormalizer(OccurrenceNormalizer):
-    """Map a Sentry event to a NormalizedOccurrence."""
+    """Map a Sentry issue or event to a NormalizedOccurrence.
+
+    Sentry issue payloads carry ``tags`` as a list of ``{key, value}`` objects
+    and timestamps under ``firstSeen``/``lastSeen``; events carry
+    ``dateCreated``. Both shapes are handled here.
+    """
 
     def normalize(self, payload: dict[str, Any]) -> NormalizedOccurrence:
-        level = str(payload.get("level", "error")).lower()
-        severity = Severity.CRITICAL if level in {"critical", "fatal"} else Severity.ERROR
+        metadata = payload.get("metadata")
+        metadata = metadata if isinstance(metadata, dict) else {}
+        tags = key_values(payload.get("tags"))
+        project = payload.get("project")
+        project_slug = as_text(project.get("slug")) if isinstance(project, dict) else None
+        level = first_value(payload, "level", "severity")
+        exception_type = as_text(metadata.get("type")) or first_text(
+            payload, "type", "exceptionType", "exception_type"
+        )
+        metadata_value = as_text(metadata.get("value"))
+        message = first_text(payload, "message") or metadata_value
         title = (
-            payload.get("title")
-            or payload.get("message")
+            first_text(payload, "title")
+            or message
+            or exception_type
             or f"{payload.get('type', 'sentry')} occurrence"
         )
-        timestamp = datetime.fromisoformat(
-            payload["dateCreated"]
-        ) if payload.get("dateCreated") else datetime.utcnow()
+        service = (
+            as_text(tags.get("service") or tags.get("service.name") or tags.get("service_name"))
+            or first_text(payload, "service", "serviceName", "service_name")
+            or project_slug
+        )
         return NormalizedOccurrence(
             system="sentry",
             kind="errors",
-            severity=severity,
+            severity=parse_severity(level, numbers={}),
             title=title,
-            description=payload.get("culprit"),
-            exception_type=(payload.get("metadata") or {}).get("type"),
-            message=payload.get("message"),
-            stack_trace=(payload.get("metadata") or {}).get("value"),
-            timestamp=timestamp,
-            service=(payload.get("tags") or {}).get("service"),
+            description=first_text(payload, "culprit", "transaction"),
+            exception_type=exception_type,
+            message=message,
+            stack_trace=first_text(payload, "stacktrace", "stackTrace") or metadata_value,
+            timestamp=parse_timestamp(
+                first_value(payload, "dateCreated", "timestamp", "firstSeen", "lastSeen")
+            ),
+            service=service,
             raw=payload,
         )
 
@@ -71,15 +96,31 @@ class SentryClient:
         """Search issues and normalize each hit."""
         names = await self._tool_names()
         result = await self.mcp.call_tool(names["search_issues"], {"query": query})
-        hits = result["structured"].get("issues", [])
-        return [self.normalizer.normalize(hit) for hit in hits]
+        structured = result.get("structured") or {}
+        hits: list[Any] = next(
+            (
+                structured[key]
+                for key in ("issues", "results", "data")
+                if isinstance(structured.get(key), list)
+            ),
+            [],
+        )
+        return [self.normalizer.normalize(hit) for hit in hits if isinstance(hit, dict)]
 
     async def list_events(self, issue_id: str) -> list[NormalizedOccurrence]:
         """Fetch events for an issue and normalize them."""
         names = await self._tool_names()
         result = await self.mcp.call_tool(names["list_events"], {"issue_id": issue_id})
-        hits = result["structured"].get("events", [])
-        return [self.normalizer.normalize(hit) for hit in hits]
+        structured = result.get("structured") or {}
+        hits: list[Any] = next(
+            (
+                structured[key]
+                for key in ("events", "results", "data")
+                if isinstance(structured.get(key), list)
+            ),
+            [],
+        )
+        return [self.normalizer.normalize(hit) for hit in hits if isinstance(hit, dict)]
 
     async def execute(self, action: str, arguments: dict[str, Any]) -> list[NormalizedOccurrence]:
         """Run a semantic plan action, returning normalized occurrences."""

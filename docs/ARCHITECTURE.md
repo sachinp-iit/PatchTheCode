@@ -209,6 +209,12 @@ Done:
 - Pluggable adapters: Sentry, Application Insights, and GitLab clients plus
   `integrations.factory.adapter_for` — selection is by MCP `kind` + optional
   `system` hint, never by connector name.
+- Real vendor payload parsing (`integrations/payloads.py`): Coralogix v1 log
+  results (key/value label lists, JSON `userData`, epoch timestamps, its 1-6
+  severity enum) and exception groups, Sentry issue/event payloads (tag lists,
+  `firstSeen`/`lastSeen`), and App Insights rows including Azure Monitor
+  `tables`/`columns`/`rows` results. Severity words and numbers, ISO and epoch
+  timestamps, and unparseable timestamps are all handled at the boundary.
 - Learning loop (`storage/store.py`, `Agent.poll_pull_requests`): PR outcomes
   are tracked; a merged PR becomes the learned fix for the incident's
   fingerprint, and recurring incidents fast-path to `already_fixed`.
