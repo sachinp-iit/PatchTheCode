@@ -182,6 +182,10 @@ Done:
   Sentry + GitLab, App Insights + Bitbucket, and custom connector names all get
   logs, deployments, and repository-search evidence instead of only the
   documented Coralogix + GitHub pair.
+- Validation fail-closed policy (`validation/runner.py`): with
+  <code>PATCHTHECODE_REQUIRE_VALIDATION</code> the runner fails a fix when no
+  adapter is configured instead of silently passing. Real test-command
+  execution is typed and crash-safe.
 - Fix safety (`remediation/fixer.py`, `remediation/patch.py`): generated diffs
   are rejected when empty or when they do not name a target file, and the
   files a diff touches are derived from its headers, so the commit/PR layer

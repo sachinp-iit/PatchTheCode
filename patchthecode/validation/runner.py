@@ -25,9 +25,15 @@ class ValidationRunner:
         - local test commands for the language detected in the repo
     """
 
-    def __init__(self, static: StaticValidator | None = None, test_command: str | None = None) -> None:
+    def __init__(
+        self,
+        static: StaticValidator | None = None,
+        test_command: str | None = None,
+        require_checks: bool = False,
+    ) -> None:
         self.static = static
         self.test_command = test_command or None
+        self.require_checks = require_checks
 
     async def validate(
         self,
@@ -67,6 +73,17 @@ class ValidationRunner:
                 checks.append({"name": "ci", "status": "failed", "reason": "could not reach CI connector"})
 
         if not checks:
+            if self.require_checks:
+                # Fail closed: a policy that requires verification must not treat
+                # "nothing ran" as a pass.
+                checks.append(
+                    {
+                        "name": "validation",
+                        "status": "failed",
+                        "reason": "validation required but no adapters configured",
+                    }
+                )
+                return ValidationResult(passed=False, checks=checks)
             checks.append(
                 {
                     "name": "validation",
@@ -84,7 +101,10 @@ class ValidationRunner:
         """Run the configured test command in the checkout and record a check row."""
         import asyncio
 
-        command = self.test_command.split()
+        test_command = self.test_command
+        if not test_command:
+            raise ValueError("no test command configured")
+        command = test_command.split()
         proc = await asyncio.create_subprocess_exec(
             *command,
             cwd=str(checkout),
@@ -95,7 +115,7 @@ class ValidationRunner:
         tail = (stdout or b"").decode()[-500:]
         return {
             "name": "test",
-            "command": self.test_command,
+            "command": test_command,
             "status": "passed" if proc.returncode == 0 else "failed",
             "output": tail,
         }

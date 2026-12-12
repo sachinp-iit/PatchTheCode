@@ -340,7 +340,7 @@ The initial focus is:
 - [x] Automatic repository discovery
 - [x] Root-cause investigation
 - [x] AI-assisted code changes
-- [ ] Automated validation
+- [x] Automated validation
 - [ ] Pull-request generation
 - [x] Developer notifications
 - [x] Investigation history
@@ -500,6 +500,8 @@ Set these to steer codegen/validation for your repo and org conventions:
 - `PATCHTHECODE_CONVENTIONS` - free-form notes injected into the fix prompt
 - `PATCHTHECODE_MIN_ROOT_CAUSE_CONFIDENCE` - minimum confidence (0-1, default
   0.5) before a root cause is allowed to drive a fix
+- `PATCHTHECODE_REQUIRE_VALIDATION` - set to `true` to fail a fix closed when no
+  validation adapter (static lint, test command, or CI) is configured
 
 These override the built-in per-language defaults in `StaticValidator` and bias the fix generator toward your gates.
 

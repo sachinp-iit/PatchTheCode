@@ -101,6 +101,21 @@ async def test_runner_reports_explicit_skip_when_no_adapters():
     assert "no validation adapters configured" in result.checks[0]["reason"]
 
 
+async def test_runner_fails_closed_when_checks_are_required():
+    result = await ValidationRunner(require_checks=True).validate(_fix())
+    assert result.passed is False
+    assert result.checks[0]["status"] == "failed"
+    assert "validation required" in result.checks[0]["reason"]
+
+
+async def test_runner_required_checks_pass_when_ci_passes():
+    result = await ValidationRunner(require_checks=True).validate(
+        _fix(), ci_client=_FakeCIClient("passed")
+    )
+    assert result.passed is True
+    assert result.checks == [{"name": "ci", "status": "passed"}]
+
+
 async def test_runner_strict_when_ci_client_passes():
     result = await ValidationRunner().validate(_fix(), ci_client=_FakeCIClient("passed"))
     assert result.passed is True

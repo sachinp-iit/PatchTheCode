@@ -63,6 +63,7 @@ class Agent:
         self.validation = ValidationRunner(
             static=static_validator,
             test_command=settings.test_command if settings else None,
+            require_checks=settings.require_validation if settings else False,
         )
         self.checkout_builder = CheckoutBuilder()
         self.github = self._find_git_connector()

@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     lint_command: str = Field(default="", alias="PATCHTHECODE_LINT_COMMAND")
     typecheck_command: str = Field(default="", alias="PATCHTHECODE_TYPECHECK_COMMAND")
     test_command: str = Field(default="", alias="PATCHTHECODE_TEST_COMMAND")
+    require_validation: bool = Field(default=False, alias="PATCHTHECODE_REQUIRE_VALIDATION")
     conventions: str = Field(default="", alias="PATCHTHECODE_CONVENTIONS")
 
     def model_configs(self) -> list[ModelConfig]:
