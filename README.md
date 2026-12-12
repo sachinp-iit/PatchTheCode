@@ -336,7 +336,7 @@ The initial focus is:
 - [x] MCP-first architecture
 - [x] Production exception and warning detection
 - [x] Exception fingerprinting and deduplication
-- [ ] Evidence collection
+- [x] Evidence collection
 - [ ] Automatic repository discovery
 - [ ] Root-cause investigation
 - [ ] AI-assisted code changes

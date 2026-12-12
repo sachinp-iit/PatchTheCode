@@ -44,7 +44,7 @@ class InvestigationPlanner:
         tool_catalog = await self._build_tool_catalog(connectors)
         items = await self._llm_plan(incident, connectors, tool_catalog, successful_strategies)
         if items is None:
-            return self.fallback_plan(incident)
+            return self.fallback_plan(incident, connectors)
         return self._select_known_connectors(items, connectors, tool_catalog)
 
     async def _build_tool_catalog(self, connectors: dict[str, Any]) -> dict[str, set[str] | None]:
@@ -107,20 +107,40 @@ class InvestigationPlanner:
             kept.append(item)
         return kept
 
-    def fallback_plan(self, incident: Incident) -> list[EvidencePlanItem]:
-        """Deterministic plan used when no model is available."""
+    def fallback_plan(
+        self, incident: Incident, connectors: dict[str, Any] | None = None
+    ) -> list[EvidencePlanItem]:
+        """Deterministic plan used when no model is available.
+
+        Connectors are chosen by kind/vendor so the plan works on any stack
+        (Sentry + GitLab, App Insights + Bitbucket, and so on), not just the
+        Coralogix + GitHub pair used in the examples.
+        """
+        connectors = connectors or {}
         service = (incident.raw.get("service") or "") if incident.raw else ""
         window = {
             "from": incident.first_seen.isoformat(),
             "to": incident.last_seen.isoformat(),
             "service": service,
         }
-        steps = []
-        if service:
+        observability = self._pick_connector(
+            connectors,
+            preferred="coralogix_mcp",
+            kinds={"observability", "logs", "errors", "traces", "alerts"},
+            hints=("coralogix", "sentry", "appinsight", "log", "error", "trace", "monitor"),
+        )
+        git = self._pick_connector(
+            connectors,
+            preferred="github_mcp",
+            kinds={"git", "repository", "code"},
+            hints=("github", "gitlab", "bitbucket", "git"),
+        )
+        steps: list[EvidencePlanItem] = []
+        if service and observability:
             steps.append(
                 EvidencePlanItem(
-                    connector="coralogix_mcp",
-                    tool="query_logs",
+                    connector=observability,
+                    tool=self._observability_action(observability, connectors),
                     arguments={
                         "query": incident.title or incident.description or "*",
                         "time_range": dict(window),
@@ -130,18 +150,56 @@ class InvestigationPlanner:
             )
             steps.append(
                 EvidencePlanItem(
-                    connector="coralogix_mcp",
+                    connector=observability,
                     tool="list_deployments",
                     arguments={"service": service, "time_range": dict(window)},
                     purpose="deployments that could have introduced the incident",
                 )
             )
-        steps.append(
-            EvidencePlanItem(
-                connector="github_mcp",
-                tool="search_repository",
-                arguments={"query": service or incident.fingerprint},
-                purpose="locate the repository for the affected service",
+        if git:
+            steps.append(
+                EvidencePlanItem(
+                    connector=git,
+                    tool="search_repository",
+                    arguments={"query": service or incident.fingerprint},
+                    purpose="locate the repository for the affected service",
+                )
             )
-        )
         return steps
+
+    @staticmethod
+    def _pick_connector(
+        connectors: dict[str, Any],
+        *,
+        preferred: str,
+        kinds: set[str],
+        hints: tuple[str, ...],
+    ) -> str | None:
+        """Prefer the documented connector, then kind, then vendor name."""
+        if preferred in connectors:
+            return preferred
+        if not connectors:
+            # No live connectors (demo/unit tests): keep the documented default
+            # so the plan is still inspectable.
+            return preferred
+        for name, client in connectors.items():
+            connection = getattr(client, "connection", None)
+            kind = str(getattr(connection, "kind", "") or "").lower()
+            if kind in kinds:
+                return name
+        for name, client in connectors.items():
+            connection = getattr(client, "connection", None)
+            hint = str(getattr(connection, "system", "") or name).lower()
+            if any(token in hint for token in hints):
+                return name
+        return None
+
+    @staticmethod
+    def _observability_action(name: str, connectors: dict[str, Any]) -> str:
+        connection = getattr(connectors.get(name), "connection", None)
+        hint = str(getattr(connection, "system", "") or name).lower()
+        if "sentry" in hint:
+            return "search_issues"
+        if "appinsight" in hint:
+            return "list_exceptions"
+        return "query_logs"

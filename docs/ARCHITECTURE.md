@@ -170,7 +170,11 @@ Done:
   yields new incidents (deduped by an ack-tracking set); re-encountered
   issues still dedupe through the store, and all incidents flow through the
   same normalization/learning.
-- Evidence planner (LLM-driven, `investigation/planner.py`).
+- Evidence planner (LLM-driven, `investigation/planner.py`): the deterministic
+  fallback now picks observability/git connectors by kind and vendor, so
+  Sentry + GitLab, App Insights + Bitbucket, and custom connector names all get
+  logs, deployments, and repository-search evidence instead of only the
+  documented Coralogix + GitHub pair.
 - Root-cause + fix flow (`analyzer.py`, `remediation/fixer.py`).
 - Git write path (`remediation/patch.py` + `open_pull_request`) behind the
   approval gate (`security/approver.py`; opt in via `PATCHTHECODE_AUTO_PR`).

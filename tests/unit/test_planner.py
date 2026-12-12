@@ -61,6 +61,41 @@ async def test_fallback_plan_used_when_gateway_fails():
     assert items[-1].connector == "github_mcp"
 
 
+async def test_fallback_plan_adapts_to_configured_vendors():
+    connectors = {
+        "sentry_mcp": _FakeConnector(),
+        "gitlab_mcp": _FakeConnector(),
+    }
+    connectors["sentry_mcp"].connection = type(
+        "Conn", (), {"kind": "observability", "system": "sentry"}
+    )()
+    connectors["gitlab_mcp"].connection = type(
+        "Conn", (), {"kind": "git", "system": "gitlab"}
+    )()
+
+    planner = InvestigationPlanner(gateway=None)
+    items = await planner.plan(_incident(), connectors)
+
+    assert items[0].connector == "sentry_mcp"
+    assert items[0].tool == "search_issues"
+    assert items[-1].connector == "gitlab_mcp"
+    assert items[-1].tool == "search_repository"
+
+
+async def test_fallback_plan_selects_observability_by_kind():
+    connectors = {
+        "custom_logs": _FakeConnector(),
+        "custom_code": _FakeConnector(),
+    }
+    connectors["custom_logs"].connection = type("Conn", (), {"kind": "observability"})()
+    connectors["custom_code"].connection = type("Conn", (), {"kind": "git"})()
+
+    items = await InvestigationPlanner(gateway=None).plan(_incident(), connectors)
+
+    assert {item.connector for item in items} == {"custom_logs", "custom_code"}
+    assert next(item for item in items if item.connector == "custom_logs").tool == "query_logs"
+
+
 async def test_llm_plan_parsed_in_order():
     gateway = _FakeGateway(steps=[{"connector": "a", "tool": "t1", "arguments": {"q": "x"}, "purpose": "p"}])
     planner = InvestigationPlanner(gateway=gateway)
