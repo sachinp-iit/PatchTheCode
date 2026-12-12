@@ -19,6 +19,7 @@ from patchthecode.investigation.evidence import EvidenceCollector
 from patchthecode.investigation.planner import InvestigationPlanner
 from patchthecode.llm.gateway import LLMGateway
 from patchthecode.notifications.notifier import Notifier
+from patchthecode.remediation.branch import branch_name
 from patchthecode.remediation.fixer import FixGenerator
 from patchthecode.repository.discovery import RepositoryDiscovery
 from patchthecode.security.approver import Approver, AutoApprover, LoggingApprover
@@ -282,8 +283,8 @@ class Agent:
 
     @staticmethod
     def _pr_head_branch(report: InvestigationReport) -> str:
-        incident_id = report.incident.id.replace("/", "-")[-20:]
-        return f"patchthecode/{incident_id}"
+        diff = report.fix.diff if report.fix is not None else None
+        return branch_name(report.incident.id, diff)
 
     @staticmethod
     def _build_pr_data(report: InvestigationReport) -> PullRequestData:
@@ -291,29 +292,52 @@ class Agent:
             raise RuntimeError("cannot build PR data without a root cause and fix")
         location = report.root_cause.location
         fix = report.fix
-        validation = report.validation
-        evidence = "\n".join(
-            f"- [{item.source_system}/{item.kind}] {item.confidence:.0%}"
-            for item in report.evidence
+        incident = report.incident
+        evidence = (
+            "\n".join(
+                f"- [{item.source_system}/{item.kind}] {item.confidence:.0%}"
+                for item in report.evidence
+            )
+            or "- (none recorded)"
         )
+        files = "\n".join(f"- `{path}`" for path in fix.related_files) or "- (none reported)"
         description = (
             f"Auto-detected by PatchTheCode.\n\n"
-            f"## Root cause\n{report.root_cause.hypothesis}\n\n"
+            f"## Incident\n"
+            f"- id: `{incident.id}`\n"
+            f"- fingerprint: `{incident.fingerprint}`\n"
+            f"- source: `{incident.source.system}/{incident.source.kind}`\n"
+            f"- severity: `{incident.severity.value}`\n"
+            f"- occurrences: {incident.occurrences}\n\n"
+            f"## Root cause\n{report.root_cause.hypothesis}"
+            f" (confidence {report.root_cause.confidence:.0%})\n\n"
             f"## Evidence\n{evidence}\n\n"
             f"## Fix\n{fix.summary}\n\n"
-            f"## Validation\n"
-            f"{'passed' if validation and validation.passed else 'pending'}\n\n"
+            f"## Files changed\n{files}\n\n"
+            f"## Validation\n{Agent._validation_summary(report)}\n\n"
             f"## Proposed diff\n```diff\n{fix.diff}\n```"
         )
         return PullRequestData(
             repository=location.repository,
-            title=f"[PatchTheCode] {report.incident.title[:60]}",
+            title=f"[PatchTheCode] {incident.title[:60]}",
             base_branch=location.branch or "main",
             head_branch=Agent._pr_head_branch(report),
             description=description,
             diff=fix.diff,
             files=fix.related_files,
         )
+
+    @staticmethod
+    def _validation_summary(report: InvestigationReport) -> str:
+        validation = report.validation
+        if validation is None:
+            return "pending"
+        if validation.checks:
+            return "\n".join(
+                f"- {check.get('name', 'check')}: {check.get('status', 'unknown')}"
+                for check in validation.checks
+            )
+        return "passed" if validation.passed else "failed"
 
 
 def _overlay_location(root_cause: RootCause, discovered: CodeLocation | None) -> RootCause:

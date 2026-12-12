@@ -7,6 +7,7 @@ Teams, or the console.
 from __future__ import annotations
 
 from patchthecode.domain.models import InvestigationReport
+from patchthecode.remediation.branch import branch_name
 
 
 def render_summary(report: InvestigationReport) -> str:
@@ -41,7 +42,7 @@ def render_review_request(report: InvestigationReport) -> str:
     incident = report.incident
     root_cause = report.root_cause
     fix = report.fix
-    head = f"patchthecode/{incident.id.replace('/', '-')[-20:]}"
+    head = branch_name(incident.id, fix.diff if fix is not None else None)
     lines = [
         f"[PatchTheCode] Please review the proposed fix for `{incident.title}`.",
         f"incident: `{incident.id}` | status: `{report.status}`",

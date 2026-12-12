@@ -161,13 +161,15 @@ async def test_agent_full_flow_opens_pr_when_auto_approved(tmp_path):
     assert "create_pull_request" in tool_names
 
     commit_args = next(arguments for name, arguments in github.calls if name == "create_commit")
-    assert commit_args["branch"] == "patchthecode/pr:1"
+    assert commit_args["branch"].startswith("patchthecode/pr:1-")
     assert commit_args["files"] == [{"path": "src/svc.py", "content": "return valid"}]
 
     pr_args = next(arguments for name, arguments in github.calls if name == "create_pull_request")
-    assert pr_args["head"] == "patchthecode/pr:1"
+    assert pr_args["head"] == commit_args["branch"]
     assert pr_args["base"] == "main"
     assert "## Root cause" in pr_args["body"]
+    assert "## Files changed" in pr_args["body"]
+    assert "src/svc.py" in pr_args["body"]
 
 
 async def test_agent_opens_merge_request_on_gitlab_connector(tmp_path):
@@ -207,7 +209,7 @@ async def test_agent_opens_merge_request_on_gitlab_connector(tmp_path):
     assert "create_pull_request" not in tool_names
 
     mr_args = next(arguments for name, arguments in gitlab_mcp.calls if name == "create_merge_request")
-    assert mr_args["head"] == "patchthecode/mr:1"
+    assert mr_args["head"].startswith("patchthecode/mr:1-")
 
 
 async def test_agent_requests_review_and_posts_summary_when_approval_blocked(tmp_path):

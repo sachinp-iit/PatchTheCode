@@ -17,6 +17,7 @@ from patchthecode.domain.models import (
 )
 from patchthecode.notifications.notifier import ChannelNotifier, LogNotifier, build_notifiers
 from patchthecode.notifications.render import render_review_request, render_summary
+from patchthecode.remediation.branch import branch_name
 
 
 class _FakeFacade:
@@ -123,7 +124,7 @@ def test_render_review_request_points_at_branch_when_no_pr():
     report = _report()
     report.pull_request = None
     text = render_review_request(report)
-    assert "branch `patchthecode/n:1`" in text
+    assert f"branch `{branch_name(report.incident.id, report.fix.diff)}`" in text
 
 
 async def test_log_notifier_implements_the_notifier_contract():

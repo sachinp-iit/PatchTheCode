@@ -79,7 +79,11 @@ Steps wired so far:
 4. **repo discovery** (`repository/discovery.py`): searches the git connector,
    scores candidates against the affected service, and recovers the deployment
    branch/commit from evidence
-5. **root cause / fix / validation / PR** → placeholders with TODOs
+5. **root cause** (`investigation/analyzer.py`) with a confidence gate
+6. **fix** (`remediation/fixer.py`) with diff/related-file safety checks
+7. **validation** (`validation/runner.py`) with fail-closed policy
+8. **PR** (`integrations/github/client.py`) with deterministic branch naming
+   and a change-carrying PR body
 
 ## Model-agnostic LLM layer
 
@@ -197,6 +201,11 @@ Done:
   `low_confidence`.
 - Git write path (`remediation/patch.py` + `open_pull_request`) behind the
   approval gate (`security/approver.py`; opt in via `PATCHTHECODE_AUTO_PR`).
+  Branch names are deterministic per incident + diff and include a diff digest
+  (`remediation/branch.py`), so retries reuse a branch while a new fix after a
+  rejection gets a fresh one. PR bodies summarize incident, root cause, files,
+  validation checks, and the diff; a PR with no applicable file changes is
+  rejected rather than opened empty.
 - Pluggable adapters: Sentry, Application Insights, and GitLab clients plus
   `integrations.factory.adapter_for` — selection is by MCP `kind` + optional
   `system` hint, never by connector name.

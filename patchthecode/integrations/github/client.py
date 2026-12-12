@@ -20,6 +20,7 @@ import logging
 from typing import Any
 
 from patchthecode.domain.models import CodeLocation, PullRequestData, PullRequestResult
+from patchthecode.integrations.errors import PullRequestError
 from patchthecode.integrations.names import align_tools
 from patchthecode.mcp.client import MCPClient
 from patchthecode.remediation.patch import PatchError, apply_unified_diff, diff_for_file
@@ -77,6 +78,14 @@ class GitHubClient:
         owner, repo_name = self._split_repo(data.repository)
 
         new_files = await self._patched_files(data, owner, repo_name, names)
+        if not new_files:
+            # Never open an empty PR: if the diff does not apply to any named
+            # file, the branch/commit would carry no change and reviewers would
+            # see a blank diff.
+            raise PullRequestError(
+                f"no changes could be applied for {data.repository}: "
+                "the diff did not match any of the listed files"
+            )
         await self.mcp.call_tool(
             names["create_branch"],
             {"owner": owner, "repo": repo_name, "branch": data.head_branch},

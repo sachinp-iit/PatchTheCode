@@ -341,7 +341,7 @@ The initial focus is:
 - [x] Root-cause investigation
 - [x] AI-assisted code changes
 - [x] Automated validation
-- [ ] Pull-request generation
+- [x] Pull-request generation
 - [x] Developer notifications
 - [x] Investigation history
 - [x] Fix outcome feedback
